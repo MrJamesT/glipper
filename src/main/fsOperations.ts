@@ -7,11 +7,11 @@ import { getClipsFolder, getThumbsFolder } from './clipPaths'
 
 import ffmpeg, { FfprobeData } from 'fluent-ffmpeg'
 import ffmpegPath from 'ffmpeg-static'
-import ffprobePath from 'ffprobe-static'
+import ffprobeBinary from '@ffprobe-installer/ffprobe'
 
 if (ffmpegPath !== null) {
 	ffmpeg.setFfmpegPath(ffmpegPath.replace('app.asar', 'app.asar.unpacked'))
-	ffmpeg.setFfprobePath(ffprobePath.path.replace('app.asar', 'app.asar.unpacked'))
+	ffmpeg.setFfprobePath(ffprobeBinary.path.replace('app.asar', 'app.asar.unpacked'))
 }
 const ffprobe = promisify(ffmpeg.ffprobe)
 
