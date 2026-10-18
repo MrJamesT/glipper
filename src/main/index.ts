@@ -7,7 +7,16 @@ import { dbPath, migrationsPath } from './constants'
 import log from 'electron-log'
 import { prisma } from './prisma'
 import { runMigrations } from './migrations'
-import { buildGameDB, gamesList, clipsList, getCountOfClipsSinceLastUpdate } from './gamesList'
+import {
+	buildGameDB,
+	gamesList,
+	clipsList,
+	getCountOfClipsSinceLastUpdate,
+	foldersList,
+	addFolder,
+	removeFolder
+} from './gamesList'
+import { getThumbsFolderByName } from './clipPaths'
 import { getClipDetails } from './fsOperations'
 import { cutClip, deleteClip, getClipsThumbnail } from './clipOperations'
 import { mainWindow, setMainWindow } from './mainWindow'
@@ -93,9 +102,12 @@ app.whenReady().then(async () => {
 	ipcMain.handle('cutClip', async (_, clipId, reqData) => await cutClip(clipId, reqData))
 	ipcMain.handle('deleteClip', async (_, clipId) => await deleteClip(clipId))
 	ipcMain.handle('clipsSinceLastUpdate', async () => await getCountOfClipsSinceLastUpdate())
-	ipcMain.handle('pickFolder', async (_, currentPath?: string) => {
+	ipcMain.handle('addFolder', async (_, folderPath: string) => await addFolder(folderPath))
+	ipcMain.handle('removeFolder', async (_, folderPath: string) => await removeFolder(folderPath))
+	ipcMain.handle('thumbsFolder', async (_, gameName: string) => await getThumbsFolderByName(gameName))
+	ipcMain.handle('pickFolder', async (_, currentPath?: string, title?: string) => {
 		const result = await dialog.showOpenDialog(mainWindow!, {
-			title: 'Choose your clips folder',
+			title: title || 'Choose your clips folder',
 			defaultPath: currentPath || undefined,
 			properties: ['openDirectory', 'createDirectory']
 		})
@@ -103,6 +115,7 @@ app.whenReady().then(async () => {
 	})
 
 	ipcMain.on('gamesList', async () => await gamesList())
+	ipcMain.on('foldersList', async () => await foldersList())
 	ipcMain.on('clipsList', async (_, gameId) => await clipsList(gameId))
 	ipcMain.on('clipsSinceLastUpdate', async () => await getCountOfClipsSinceLastUpdate())
 	ipcMain.on('getThumbnails', async (_, clipIds) => await getClipsThumbnail(clipIds))

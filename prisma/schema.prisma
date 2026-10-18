@@ -18,6 +18,8 @@ model Game {
   size         Int       @default(0)
   lastClipDate DateTime?
   poster       String?
+  // set only for a free folder added by hand; its name is then this same path
+  folderPath   String?
   clips        Clip[]
 }
 

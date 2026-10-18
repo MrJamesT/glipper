@@ -21,3 +21,7 @@ export function toFileUrl(...parts: string[]) {
 	const withRoot = joined.startsWith('/') ? joined : '/' + joined
 	return 'file://' + encodeURI(withRoot).replace(/#/g, '%23').replace(/\?/g, '%3F')
 }
+
+export function folderName(folderPath: string) {
+	return folderPath.split(/[\\/]/).filter(Boolean).pop() || folderPath
+}

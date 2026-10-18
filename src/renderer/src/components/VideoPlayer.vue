@@ -123,6 +123,7 @@ const clipSettings = ref({
 
 const clipDetails = ref({
 	name: '',
+	folder: '',
 	duration: 0,
 	fps: 0,
 	resolution: '',
@@ -148,6 +149,7 @@ const getClipDetails = async () => {
 	const data = await window.electron.ipcRenderer.invoke('getClipDetails', mainStore.selectedClipId)
 	if (!data) return
 	clipDetails.value.name = data.name
+	clipDetails.value.folder = data.folder
 	clipDetails.value.duration = +(+data.duration).toFixed(2)
 	clipDetails.value.fps = +data.fps
 	clipDetails.value.resolution = data.resolution
@@ -225,11 +227,7 @@ watch(
 	async () => {
 		if (mainStore.selectedGame && mainStore.selectedClipId.length > 0 && video.value) {
 			await getClipDetails()
-			video.value.src = toFileUrl(
-				mainStore.settings!.gameFolder,
-				mainStore.selectedGame.name,
-				clipDetails.value.name
-			)
+			video.value.src = toFileUrl(clipDetails.value.folder, clipDetails.value.name)
 			video.value.currentTime = clipSettings.value.startTime
 			video.value.volume = 0.1
 			video.value.play()

@@ -7,7 +7,7 @@ interface ApiPosterResult {
 }
 
 export async function getAndSaveGamePosters() {
-	const games = await prisma.game.findMany()
+	const games = await prisma.game.findMany({ where: { folderPath: null } })
 	const gameNames = games.filter((game) => game.nOfClips > 0).map((game) => game.name)
 
 	if (gameNames.length === 0) return true
