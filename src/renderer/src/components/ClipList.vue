@@ -44,7 +44,7 @@
 			</button>
 
 			<p v-if="mainStore.sortedClips.length === 0" class="px-3 py-10 text-center text-sm text-zinc-500">
-				No clips in this game
+				No clips here
 			</p>
 		</div>
 	</aside>
@@ -61,11 +61,13 @@ import Skeleton from 'primevue/skeleton'
 const mainStore = useMainStore()
 const loadingThumbs = ref(true)
 const refreshKey = ref(0)
+const thumbsFolder = ref('')
 
 const stopListeners: (() => void)[] = []
 
-onMounted(() => {
+onMounted(async () => {
 	if (!mainStore.selectedGame) return
+	thumbsFolder.value = (await window.electron.ipcRenderer.invoke('thumbsFolder', mainStore.selectedGame.name)) ?? ''
 	window.electron.ipcRenderer.send('clipsList', mainStore.selectedGame.name)
 
 	stopListeners.push(
@@ -89,6 +91,6 @@ onUnmounted(() => {
 })
 
 function getImagePath(filename: string) {
-	return toFileUrl(mainStore.settings!.gameFolder, 'thumbs', filename + '.jpg')
+	return toFileUrl(thumbsFolder.value, filename + '.jpg')
 }
 </script>

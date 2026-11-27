@@ -3,14 +3,15 @@ import { prisma } from './prisma'
 import { promisify } from 'util'
 import fs from 'fs'
 import log from 'electron-log'
+import { getClipsFolder, getThumbsFolder } from './clipPaths'
 
 import ffmpeg, { FfprobeData } from 'fluent-ffmpeg'
 import ffmpegPath from 'ffmpeg-static'
-import ffprobePath from 'ffprobe-static'
+import ffprobeBinary from '@ffprobe-installer/ffprobe'
 
 if (ffmpegPath !== null) {
 	ffmpeg.setFfmpegPath(ffmpegPath.replace('app.asar', 'app.asar.unpacked'))
-	ffmpeg.setFfprobePath(ffprobePath.path.replace('app.asar', 'app.asar.unpacked'))
+	ffmpeg.setFfprobePath(ffprobeBinary.path.replace('app.asar', 'app.asar.unpacked'))
 }
 const ffprobe = promisify(ffmpeg.ffprobe)
 
@@ -25,7 +26,7 @@ export async function readGamesFolderAndSave() {
 			.map((dirent) => dirent.name)
 
 		// Based on the folders, create missing games, and delete games that are not in the folder
-		const gamesInDb = await prisma.game.findMany()
+		const gamesInDb = await prisma.game.findMany({ where: { folderPath: null } })
 		const gamesInDbNames = gamesInDb.map((game) => game.name)
 		const gamesToDelete = gamesInDbNames.filter((game) => !games.includes(game))
 		const gamesToCreate = games.filter((game) => !gamesInDbNames.includes(game))
@@ -50,26 +51,25 @@ export async function readGamesFolderAndSave() {
 
 export async function readClipsFolderAndSave(gameName: string) {
 	try {
-		const settings = await prisma.appSettings.findFirst()
-		if (!settings) return
-
 		const game = await prisma.game.findUnique({ where: { name: gameName } })
 		if (!game) return
+
+		const clipsFolder = await getClipsFolder(game)
+		const thumbsFolder = await getThumbsFolder(game)
+		if (!clipsFolder || !thumbsFolder) return
 
 		const clipsInDb = await prisma.clip.findMany({ where: { gameName } })
 		const clipsInDbNames = clipsInDb.map((clip) => clip.filename)
 
-		const clipsInFolder = fs.readdirSync(path.join(settings.gameFolder, game.name))
+		const clipsInFolder = fs.readdirSync(clipsFolder)
 		const clips = clipsInFolder.filter((clip) => clip.endsWith('.mp4') && !clipsInDbNames.includes(clip))
 
-		const clipsToDelete = clipsInDbNames.filter(
-			(clip) => !fs.existsSync(path.join(settings.gameFolder, game.name, clip))
-		)
+		const clipsToDelete = clipsInDbNames.filter((clip) => !fs.existsSync(path.join(clipsFolder, clip)))
 
-		await prisma.clip.deleteMany({ where: { filename: { in: clipsToDelete } } })
+		await prisma.clip.deleteMany({ where: { gameName, filename: { in: clipsToDelete } } })
 
 		for (const delClip of clipsToDelete) {
-			const thumbPath = path.join(settings.gameFolder, 'thumbs', delClip + '.jpg')
+			const thumbPath = path.join(thumbsFolder, delClip + '.jpg')
 			if (fs.existsSync(thumbPath)) {
 				fs.unlinkSync(thumbPath)
 			}
@@ -80,7 +80,7 @@ export async function readClipsFolderAndSave(gameName: string) {
 			.map((clip) => {
 				const cut = clip.endsWith('.cut.mp4')
 
-				const { size, birthtime } = fs.statSync(path.join(settings.gameFolder, game.name, clip))
+				const { size, birthtime } = fs.statSync(path.join(clipsFolder, clip))
 				const sizeMB = +(size / (1024 * 1024)).toFixed(2)
 
 				// Match date and time from the filename - format: YYYY.MM.DD - HH.MM.SS
@@ -131,19 +131,19 @@ export async function readClipsFolderAndSave(gameName: string) {
 
 export async function getClipDetails(clipId: string) {
 	try {
-		const settings = await prisma.appSettings.findFirst()
-		if (!settings) return
-
-		const clip = await prisma.clip.findUnique({ where: { id: clipId } })
+		const clip = await prisma.clip.findUnique({ where: { id: clipId }, include: { game: true } })
 		if (!clip) return
 
-		const meta = (await ffprobe(path.join(settings.gameFolder, clip.gameName, clip.filename))) as FfprobeData
+		const clipsFolder = await getClipsFolder(clip.game)
+		if (!clipsFolder) return
+
+		const meta = (await ffprobe(path.join(clipsFolder, clip.filename))) as FfprobeData
 		const duration = meta.streams[0].duration
 		const fpsDiv = meta.streams[0].avg_frame_rate?.split('/') || []
 		const fps = fpsDiv[0] && fpsDiv[1] ? Math.round(+fpsDiv[0] / +fpsDiv[1]) : 0
 		const resolution = meta.streams[0].width + 'x' + meta.streams[0].height
 
-		return { name: clip.filename, duration, fps, resolution, size: clip.size }
+		return { name: clip.filename, folder: clipsFolder, duration, fps, resolution, size: clip.size }
 	} catch (error) {
 		log.error(error)
 		return false

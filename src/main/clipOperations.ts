@@ -5,14 +5,15 @@ import { mainWindow } from './mainWindow'
 import { clipsList } from './gamesList'
 import { writeFilePaths } from 'electron-clipboard-ex'
 import log from 'electron-log'
+import { getClipsFolder, getThumbsFolder } from './clipPaths'
 
 import ffmpeg from 'fluent-ffmpeg'
 import ffmpegPath from 'ffmpeg-static'
-import ffprobePath from 'ffprobe-static'
+import ffprobeBinary from '@ffprobe-installer/ffprobe'
 
 if (ffmpegPath !== null) {
 	ffmpeg.setFfmpegPath(ffmpegPath.replace('app.asar', 'app.asar.unpacked'))
-	ffmpeg.setFfprobePath(ffprobePath.path.replace('app.asar', 'app.asar.unpacked'))
+	ffmpeg.setFfprobePath(ffprobeBinary.path.replace('app.asar', 'app.asar.unpacked'))
 }
 
 // the player may still hold the file for a moment after playback stops (mostly on Windows)
@@ -30,8 +31,8 @@ async function unlinkWithRetry(filePath: string, attempts = 5, delayMs = 200) {
 	}
 }
 
-function deleteThumbnail(gameFolder: string, filename: string) {
-	const thumbPath = path.join(gameFolder, 'thumbs', filename + '.jpg')
+function deleteThumbnail(thumbsFolder: string, filename: string) {
+	const thumbPath = path.join(thumbsFolder, filename + '.jpg')
 	if (fs.existsSync(thumbPath)) {
 		fs.unlinkSync(thumbPath)
 	}
@@ -47,14 +48,15 @@ interface ClipCutData {
 
 export async function cutClip(clipId: string, reqData: ClipCutData) {
 	try {
-		const settings = await prisma.appSettings.findFirst()
-		if (!settings) return false
-
-		const clip = await prisma.clip.findUnique({ where: { id: clipId } })
+		const clip = await prisma.clip.findUnique({ where: { id: clipId }, include: { game: true } })
 		if (!clip) return false
 
-		const oldClipPath = path.join(settings.gameFolder, clip.gameName, clip.filename)
-		const newClipPath = path.join(settings.gameFolder, clip.gameName, reqData.customName)
+		const clipsFolder = await getClipsFolder(clip.game)
+		const thumbsFolder = await getThumbsFolder(clip.game)
+		if (!clipsFolder || !thumbsFolder) return false
+
+		const oldClipPath = path.join(clipsFolder, clip.filename)
+		const newClipPath = path.join(clipsFolder, reqData.customName)
 		const duration = reqData.endTime - reqData.startTime
 
 		return new Promise((resolve) => {
@@ -79,7 +81,7 @@ export async function cutClip(clipId: string, reqData: ClipCutData) {
 
 						if (reqData.removeOriginal) {
 							await unlinkWithRetry(oldClipPath)
-							deleteThumbnail(settings.gameFolder, clip.filename)
+							deleteThumbnail(thumbsFolder, clip.filename)
 							await prisma.clip.delete({ where: { id: clipId } })
 						}
 
@@ -130,14 +132,15 @@ export async function cutClip(clipId: string, reqData: ClipCutData) {
 
 export async function deleteClip(clipId: string) {
 	try {
-		const settings = await prisma.appSettings.findFirst()
-		if (!settings) return
-
-		const clip = await prisma.clip.findUnique({ where: { id: clipId } })
+		const clip = await prisma.clip.findUnique({ where: { id: clipId }, include: { game: true } })
 		if (!clip) return
 
-		await unlinkWithRetry(path.join(settings.gameFolder, clip.gameName, clip.filename))
-		deleteThumbnail(settings.gameFolder, clip.filename)
+		const clipsFolder = await getClipsFolder(clip.game)
+		const thumbsFolder = await getThumbsFolder(clip.game)
+		if (!clipsFolder || !thumbsFolder) return
+
+		await unlinkWithRetry(path.join(clipsFolder, clip.filename))
+		deleteThumbnail(thumbsFolder, clip.filename)
 
 		await prisma.clip.delete({ where: { id: clipId } })
 		clipsList(clip.gameName)
@@ -150,21 +153,21 @@ export async function deleteClip(clipId: string) {
 
 export async function getClipsThumbnail(clipIds: string[]) {
 	try {
-		const settings = await prisma.appSettings.findFirst()
-		if (!settings) return
-
-		const clips = await prisma.clip.findMany({ where: { id: { in: clipIds } } })
+		const clips = await prisma.clip.findMany({ where: { id: { in: clipIds } }, include: { game: true } })
 		if (!clips || clips.length === 0) return
 
 		// Get the thumbnail of each clip through ffmpeg
 		const thumbnailsGenerated = await Promise.all(
 			clips.map(async (clip) => {
-				const clipPath = path.join(settings.gameFolder, clip.gameName, clip.filename)
-				const thumbsFolder = path.join(settings.gameFolder, 'thumbs')
+				const clipsFolder = await getClipsFolder(clip.game)
+				const thumbsFolder = await getThumbsFolder(clip.game)
+				if (!clipsFolder || !thumbsFolder) return false
+
+				const clipPath = path.join(clipsFolder, clip.filename)
 				const thumbnailPath = path.join(thumbsFolder, clip.filename + '.jpg')
 
 				if (!fs.existsSync(thumbsFolder)) {
-					fs.mkdirSync(thumbsFolder)
+					fs.mkdirSync(thumbsFolder, { recursive: true })
 				}
 
 				if (fs.existsSync(thumbnailPath)) {

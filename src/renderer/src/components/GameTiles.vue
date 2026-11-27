@@ -4,9 +4,35 @@
 			<div>
 				<h1 class="text-3xl font-bold tracking-tight">Library</h1>
 				<p class="mt-1 text-sm text-zinc-400">{{ summary }}</p>
+				<div class="mt-4 flex gap-1" role="tablist">
+					<button
+						v-for="tab in tabs"
+						:key="tab.value"
+						type="button"
+						role="tab"
+						:aria-selected="mainStore.libraryTab === tab.value"
+						class="rounded-md px-3 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+						:class="
+							mainStore.libraryTab === tab.value
+								? 'bg-white/10 text-zinc-100'
+								: 'text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
+						"
+						@click="mainStore.libraryTab = tab.value"
+					>
+						{{ tab.label }}
+					</button>
+				</div>
 			</div>
 
-			<div v-if="games.length > 0" class="flex items-center gap-2">
+			<Button
+				v-if="mainStore.libraryTab === 'folders' && mainStore.folders.length > 0"
+				label="Add folder"
+				icon="pi pi-plus"
+				size="small"
+				@click="addFolder"
+			/>
+
+			<div v-else-if="mainStore.libraryTab === 'games' && games.length > 0" class="flex items-center gap-2">
 				<IconField>
 					<InputIcon class="pi pi-search" />
 					<InputText v-model="search" placeholder="Search games" size="small" class="w-56" />
@@ -32,8 +58,10 @@
 		</div>
 
 		<div class="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
+			<FolderList v-if="mainStore.libraryTab === 'folders'" @add="addFolder" />
+
 			<EmptyState
-				v-if="!mainStore.settings?.gameFolder"
+				v-else-if="!mainStore.settings?.gameFolder"
 				icon="pi pi-folder-open"
 				title="Choose your clips folder"
 				description="Point Glipper at the folder where your recordings land. It should have one sub folder per game."
@@ -127,6 +155,8 @@ import InputText from 'primevue/inputtext'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import EmptyState from './EmptyState.vue'
+import FolderList from './FolderList.vue'
+import { useToast } from 'primevue/usetoast'
 
 import { useMainStore } from '@renderer/stores/mainStore'
 
@@ -142,8 +172,23 @@ const sortOptions = [
 	{ name: 'Clips', value: 'nOfClips' }
 ]
 const mainStore = useMainStore()
+const toast = useToast()
+
+const tabs = [
+	{ label: 'Games', value: 'games' as const },
+	{ label: 'Folders', value: 'folders' as const }
+]
+
+const addFolder = async () => {
+	const added = await mainStore.addFolder()
+	if (added === false) toast.add({ severity: 'error', summary: 'Could not add the folder', life: 3000 })
+}
 
 const summary = computed(() => {
+	if (mainStore.libraryTab === 'folders') {
+		const count = mainStore.folders.length
+		return count === 0 ? 'Any folder of videos you want to trim' : `${count} ${count === 1 ? 'folder' : 'folders'}`
+	}
 	if (games.value.length === 0) return 'Your game clips, in one place'
 	const clips = games.value.reduce((sum, game) => sum + game.nOfClips, 0)
 	const size = games.value.reduce((sum, game) => sum + game.size, 0)
