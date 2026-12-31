@@ -157,7 +157,7 @@ const getClipDetails = async () => {
 	// default to the last 10 seconds, the usual "that was cool" moment
 	clipSettings.value.startTime = +Math.max(0, clipDetails.value.duration - 10).toFixed(2)
 	clipSettings.value.endTime = clipDetails.value.duration
-	clipSettings.value.customName = (data.name || '').replace('.mp4', '')
+	clipSettings.value.customName = (data.name || '').replace(/\.mp4$/i, '')
 }
 
 // the OS keeps the file locked while the player holds it, so drop the source first

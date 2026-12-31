@@ -15,6 +15,11 @@ if (ffmpegPath !== null) {
 }
 const ffprobe = promisify(ffmpeg.ffprobe)
 
+// cameras often write .MP4 in capital letters
+function isVideoFile(filename: string) {
+	return filename.toLowerCase().endsWith('.mp4')
+}
+
 export async function readGamesFolderAndSave() {
 	try {
 		const settings = await prisma.appSettings.findFirst()
@@ -62,7 +67,7 @@ export async function readClipsFolderAndSave(gameName: string) {
 		const clipsInDbNames = clipsInDb.map((clip) => clip.filename)
 
 		const clipsInFolder = fs.readdirSync(clipsFolder)
-		const clips = clipsInFolder.filter((clip) => clip.endsWith('.mp4') && !clipsInDbNames.includes(clip))
+		const clips = clipsInFolder.filter((clip) => isVideoFile(clip) && !clipsInDbNames.includes(clip))
 
 		const clipsToDelete = clipsInDbNames.filter((clip) => !fs.existsSync(path.join(clipsFolder, clip)))
 
@@ -75,22 +80,20 @@ export async function readClipsFolderAndSave(gameName: string) {
 			}
 		}
 
-		const clipsParsedWithId = clips
-			.filter((clip) => clip.endsWith('.mp4'))
-			.map((clip) => {
-				const cut = clip.endsWith('.cut.mp4')
+		const clipsParsedWithId = clips.map((clip) => {
+			const cut = clip.toLowerCase().endsWith('.cut.mp4')
 
-				const { size, birthtime } = fs.statSync(path.join(clipsFolder, clip))
-				const sizeMB = +(size / (1024 * 1024)).toFixed(2)
+			const { size, birthtime } = fs.statSync(path.join(clipsFolder, clip))
+			const sizeMB = +(size / (1024 * 1024)).toFixed(2)
 
-				// Match date and time from the filename - format: YYYY.MM.DD - HH.MM.SS
-				const parsedDateTimeFromName = clip.match(/(\d{4}\.\d{2}\.\d{2}) - (\d{2}\.\d{2}\.\d{2})/)
-				const parsedDate = parsedDateTimeFromName
-					? new Date(parsedDateTimeFromName[1] + ' ' + parsedDateTimeFromName[2].replace(/\./g, ':'))
-					: new Date(birthtime)
+			// Match date and time from the filename - format: YYYY.MM.DD - HH.MM.SS
+			const parsedDateTimeFromName = clip.match(/(\d{4}\.\d{2}\.\d{2}) - (\d{2}\.\d{2}\.\d{2})/)
+			const parsedDate = parsedDateTimeFromName
+				? new Date(parsedDateTimeFromName[1] + ' ' + parsedDateTimeFromName[2].replace(/\./g, ':'))
+				: new Date(birthtime)
 
-				return { filename: clip, gameName, size: +sizeMB, timestamp: parsedDate, cut }
-			})
+			return { filename: clip, gameName, size: +sizeMB, timestamp: parsedDate, cut }
+		})
 
 		await prisma.clip.createMany({
 			data: clipsParsedWithId
